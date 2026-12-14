@@ -1,6 +1,8 @@
 package bank;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 public class Transaction {
@@ -10,15 +12,21 @@ public class Transaction {
     private final int to;
     private final long amount;
     private final Status status;
+    private final Type type;
     private final String time;
-    private final static DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+    private final static DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
 
     public enum Status {
         OK,
         DECLINED,
         OVERFLOW
     }
-    public Transaction(int from, int to, long amount, Status status) {
+    public enum Type {
+        DEPOSIT,
+        WITHDRAW,
+        TRANSFER
+    }
+    public Transaction(int from, int to, long amount, Status status, Type type) {
         if (from == to) {
             String message = (from == NO_ACCOUNT)
                     ? "Both 'from' and 'to' accounts cannot be NO_ACCOUNT (-1)"
@@ -29,12 +37,13 @@ public class Transaction {
         this.to = to;
         this.amount = amount;
         this.status = status;
+        this.type = type;
         this.time = formatter.format(Instant.now());
     }
     public String format() {
-        if (from != NO_ACCOUNT && to != NO_ACCOUNT) {
-            return time + " ["  + status + "] from: " + from + ", to: " + to + ", amount: " + amount;
+        if (type == Type.TRANSFER) {
+            return time + " ["  + status + "] TRANSFER from: " + from + ", to: " + to + ", amount: " + BigDecimal.valueOf(amount, 2);
         }
-        return time + " ["  + status + "] accountId: " + (from == NO_ACCOUNT ? to : from) + ", amount: " + amount;
+        return time + " ["  + status + "] " + type + " accountId: " + (from == NO_ACCOUNT ? to : from) + ", amount: " + BigDecimal.valueOf(amount, 2);
     }
 }

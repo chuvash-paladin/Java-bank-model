@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class Bank {
     private final ConcurrentHashMap<Integer, Account> accounts;
+
     public Bank() {
         accounts = new ConcurrentHashMap<>();
     }
@@ -52,7 +53,7 @@ public class Bank {
     }
 
     public void transfer(int from, int to, long amount) {
-        if (from == to) { return; }
+        if (from == to) { throw new IllegalArgumentException("Target and Source accounts cannot be the same"); }
         if (amount <= 0) {
             throw new IllegalArgumentException("Amount must be positive");
         }
@@ -70,8 +71,15 @@ public class Bank {
                 if (toAccount.getBalance() > Long.MAX_VALUE - amount) {
                     throw new ArithmeticException("Target account balance overflow");
                 }
-                withdrawal(from, amount);
-                deposit(to, amount);
+                long fromBalance = fromAccount.getBalance();
+                long toBalance = toAccount.getBalance();
+
+                if (fromBalance < amount) {
+                    throw new IllegalArgumentException("Insufficient balance");
+                }
+
+                fromAccount.setBalance(Math.subtractExact(fromBalance, amount));
+                toAccount.setBalance(Math.addExact(toBalance, amount));
             } finally {
                 secondLock.getLock().unlock();
             }

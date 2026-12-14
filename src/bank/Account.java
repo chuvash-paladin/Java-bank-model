@@ -12,6 +12,9 @@ public class Account {
         if (balance < 0) {
             throw new IllegalArgumentException("Balance cannot be negative");
         }
+        if (id < 0) {
+            throw new IllegalArgumentException("Account ID cannot be negative");
+        }
         this.balance = balance;
         this.id = id;
     }
@@ -21,13 +24,25 @@ public class Account {
         }
         this.balance = balance;
     }
-    public long getBalance() { return  this.balance; }
-    public int getId() { return  this.id; }
+    public long getBalance() {
+        lock.lock();
+        try {
+            return balance;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     @Override
     public String toString() {
-        return "ClientId: " + id + ", balance=" + java.math.BigDecimal.valueOf(balance, 2);
+        lock.lock();
+        try {
+            return "ClientId: " + id + ", balance=" + java.math.BigDecimal.valueOf(balance, 2);
+        } finally {
+            lock.unlock();
+        }
     }
-    public Lock getLock() {
+    Lock getLock() {
         return lock;
     }
 }
