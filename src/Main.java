@@ -22,9 +22,19 @@ void main() throws IOException {
             initialTotal = initialTotal.add(BigDecimal.valueOf(bank.getAccount(i).getBalance()));
         }
         try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
+            List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < threadCount; ++i) {
-                executor.submit(() -> performTransfers(bank, accountCount, operationsPerThreads, history));
+                Future<?> future = executor.submit(() -> performTransfers(bank, accountCount, operationsPerThreads, history));
+                futures.add(future);
             }
+            for (final Future<?> future : futures) {
+                future.get();
+            }
+        } catch (ExecutionException e) {
+            throw new RuntimeException("Worker task failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         }
         BigDecimal finalTotal = BigDecimal.valueOf(0);
         for (int i = 0; i < accountCount; ++i) {
@@ -32,10 +42,21 @@ void main() throws IOException {
         }
         System.out.println(finalTotal.equals(initialTotal));
         try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
+            List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < threadCount; ++i) {
-                executor.submit(() -> performDeposits(bank, accountCount, operationsPerThreads, history));
-                executor.submit(() -> performWithdrawals(bank, accountCount, operationsPerThreads, history));
+                Future<?> future = executor.submit(() -> performDeposits(bank, accountCount, operationsPerThreads, history));
+                futures.add(future);
+                Future<?> future1 = executor.submit(() -> performWithdrawals(bank, accountCount, operationsPerThreads, history));
+                futures.add(future1);
             }
+            for (final Future<?> future : futures) {
+                future.get();
+            }
+        } catch (ExecutionException e) {
+            throw new RuntimeException("Worker task failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         }
     }
 }

@@ -14,7 +14,7 @@ public class Transaction {
     private final Status status;
     private final Type type;
     private final String time;
-    private final static DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
+    private final static DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss:SSS").withZone(ZoneId.systemDefault());
 
     public enum Status {
         OK,
