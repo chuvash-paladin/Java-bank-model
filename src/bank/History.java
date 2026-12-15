@@ -81,4 +81,5 @@ public class History implements AutoCloseable {
             throw new RuntimeException("Transaction writing error", failure);
         }
     }
+
 }

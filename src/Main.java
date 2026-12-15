@@ -10,7 +10,20 @@ void main() throws IOException {
     int threadCount = 10;
     int accountCount = 500;
     int operationsPerThreads = 1500;
+    int typeCount = Transaction.Type.values().length;
+    int statusCount = Transaction.Status.values().length;
+    LongAdder[][] matrix = new LongAdder[typeCount][statusCount];
+    for (int i = 0; i < matrix.length; i++) {
+        for (int j = 0; j < matrix[i].length; j++) {
+            matrix[i][j] = new LongAdder();
+        }
+    }
+
+    System.out.println("ThreadCount: " + threadCount);
+    System.out.println("AccountCount: " + accountCount);
+    System.out.println("OperationsPerThreads: " + operationsPerThreads);
     Path file = Path.of("history.log");
+    System.out.println("Path to history.log: " + file.toAbsolutePath());
     try (History history = new History(file)) {
 
         Bank bank = new Bank();
@@ -24,7 +37,7 @@ void main() throws IOException {
         try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
             List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < threadCount; ++i) {
-                Future<?> future = executor.submit(() -> performTransfers(bank, accountCount, operationsPerThreads, history));
+                Future<?> future = executor.submit(() -> performTransfers(bank, accountCount, operationsPerThreads, history, matrix));
                 futures.add(future);
             }
             for (final Future<?> future : futures) {
@@ -40,13 +53,13 @@ void main() throws IOException {
         for (int i = 0; i < accountCount; ++i) {
             finalTotal = finalTotal.add(BigDecimal.valueOf(bank.getAccount(i).getBalance()));
         }
-        System.out.println(finalTotal.equals(initialTotal));
+        System.out.println(finalTotal.equals(initialTotal) ? "Initial and final amounts match" : "Initial and final amounts differ");
         try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
             List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < threadCount; ++i) {
-                Future<?> future = executor.submit(() -> performDeposits(bank, accountCount, operationsPerThreads, history));
+                Future<?> future = executor.submit(() -> performDeposits(bank, accountCount, operationsPerThreads, history, matrix));
                 futures.add(future);
-                Future<?> future1 = executor.submit(() -> performWithdrawals(bank, accountCount, operationsPerThreads, history));
+                Future<?> future1 = executor.submit(() -> performWithdrawals(bank, accountCount, operationsPerThreads, history, matrix));
                 futures.add(future1);
             }
             for (final Future<?> future : futures) {
@@ -59,45 +72,61 @@ void main() throws IOException {
             throw new RuntimeException(e);
         }
     }
+    for (int i = 0; i < typeCount; ++i) {
+        System.out.println(Transaction.Type.values()[i]);
+        for (int j = 0; j < statusCount; ++j) {
+            System.out.print(Transaction.Status.values()[j] + " " + matrix[i][j] + " ");
+        }
+        System.out.println();
+    }
 }
 
-private static void performDeposits(Bank bank, int accountCount, int transfersPerThreads, History history) {
+private static void performDeposits(Bank bank, int accountCount, int transfersPerThreads, History history, LongAdder[][] matrix) {
+    String threadName = Thread.currentThread().getName();
     for (int i = 0; i < transfersPerThreads; ++i) {
         int id = ThreadLocalRandom.current().nextInt(accountCount);
         long amount = ThreadLocalRandom.current().nextLong(1, 1_000_000_000L);
         try {
             bank.deposit(id, amount);
-            Transaction transaction = new Transaction(id, -1, amount, OK, DEPOSIT);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, OK, DEPOSIT, threadName);
             history.log(transaction);
+            matrix[DEPOSIT.ordinal()][OK.ordinal()].increment();
         } catch (IllegalArgumentException e) {
-            Transaction transaction = new Transaction(id, -1, amount, DECLINED, DEPOSIT);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, DECLINED, DEPOSIT, threadName);
             history.log(transaction);
+            matrix[DEPOSIT.ordinal()][DECLINED.ordinal()].increment();
         } catch (ArithmeticException e) {
-            Transaction transaction = new Transaction(id, -1, amount, OVERFLOW, DEPOSIT);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, OVERFLOW, DEPOSIT, threadName);
             history.log(transaction);
+            matrix[DEPOSIT.ordinal()][OVERFLOW.ordinal()].increment();
         }
     }
 }
 
-private static void performWithdrawals(Bank bank, int accountCount, int transfersPerThreads, History history) {
+private static void performWithdrawals(Bank bank, int accountCount, int transfersPerThreads, History history, LongAdder[][] matrix) {
+    String threadName = Thread.currentThread().getName();
     for (int i = 0; i < transfersPerThreads; ++i) {
         int id = ThreadLocalRandom.current().nextInt(accountCount);
         long amount = ThreadLocalRandom.current().nextLong(1, 1_000_000_000L);
         try {
             bank.withdrawal(id, amount);
-            Transaction transaction = new Transaction(id, -1, amount, OK, WITHDRAW);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, OK, WITHDRAW, threadName);
             history.log(transaction);
+            matrix[WITHDRAW.ordinal()][OK.ordinal()].increment();
         } catch (IllegalArgumentException e) {
-            Transaction transaction = new Transaction(id, -1, amount, DECLINED, WITHDRAW);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, DECLINED, WITHDRAW, threadName);
             history.log(transaction);
+            matrix[WITHDRAW.ordinal()][DECLINED.ordinal()].increment();
         } catch (ArithmeticException e) {
-            Transaction transaction = new Transaction(id, -1, amount, OVERFLOW, WITHDRAW);
+            Transaction transaction = new Transaction(id, Transaction.NO_ACCOUNT, amount, OVERFLOW, WITHDRAW, threadName);
             history.log(transaction);
+            matrix[WITHDRAW.ordinal()][OVERFLOW.ordinal()].increment();
         }
     }
 }
 
-private static void performTransfers(Bank bank, int accountCount, int transfersPerThreads, History history) {
+private static void performTransfers(Bank bank, int accountCount, int transfersPerThreads, History history,  LongAdder[][] matrix) {
+    String threadName = Thread.currentThread().getName();
     for (int i = 0; i < transfersPerThreads; ++i) {
         int from = ThreadLocalRandom.current().nextInt(accountCount);
         int to = ThreadLocalRandom.current().nextInt(accountCount - 1);
@@ -107,14 +136,18 @@ private static void performTransfers(Bank bank, int accountCount, int transfersP
         long amount = ThreadLocalRandom.current().nextLong(1, 1_000_000_000L);
         try {
             bank.transfer(from, to, amount);
-            Transaction transaction = new Transaction(from, to, amount, OK, TRANSFER);
+            Transaction transaction = new Transaction(from, to, amount, OK, TRANSFER, threadName);
             history.log(transaction);
+            matrix[TRANSFER.ordinal()][OK.ordinal()].increment();
         } catch (IllegalArgumentException e) {
-            Transaction transaction = new Transaction(from, to, amount, DECLINED, TRANSFER);
+            Transaction transaction = new Transaction(from, to, amount, DECLINED, TRANSFER, threadName);
             history.log(transaction);
+            matrix[TRANSFER.ordinal()][DECLINED.ordinal()].increment();
         } catch (ArithmeticException e) {
-            Transaction transaction = new Transaction(from, to, amount, OVERFLOW, TRANSFER);
+            Transaction transaction = new Transaction(from, to, amount, OVERFLOW, TRANSFER, threadName);
             history.log(transaction);
+            matrix[TRANSFER.ordinal()][OVERFLOW.ordinal()].increment();
         }
     }
+
 }
